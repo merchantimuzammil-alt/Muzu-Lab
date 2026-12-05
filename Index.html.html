@@ -1,0 +1,1997 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmokeLog — Cigarette & Cost Tracker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e2e',
+                            900: '#0f172a',
+                            950: '#090d16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom subtle scrollbars and smooth transitions */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.3);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.5);
+        }
+        input[type="number"]::-webkit-inner-spin-button,
+        input[type="number"]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-200 min-h-screen flex flex-col">
+
+    <!-- Toast / Notification Banner (Replaces alert) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Custom Confirmation Modal (Replaces confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl transform transition-all">
+            <div class="flex items-center gap-3 text-rose-500 mb-3">
+                <div class="p-2.5 bg-rose-500/10 rounded-xl">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+                <h3 id="modal-title" class="text-lg font-bold text-slate-900 dark:text-white">Confirm Action</h3>
+            </div>
+            <p id="modal-message" class="text-sm text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
+                Are you sure you want to proceed? This action cannot be undone.
+            </p>
+            <div class="flex justify-end gap-3">
+                <button id="modal-cancel-btn" class="px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition">
+                    Cancel
+                </button>
+                <button id="modal-confirm-btn" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/20 transition">
+                    Confirm
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-5">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 bg-amber-500/10 text-amber-500 rounded-xl">
+                        <i data-lucide="settings" class="w-5 h-5"></i>
+                    </div>
+                    <h3 class="text-lg font-bold">Default Price & Currency</h3>
+                </div>
+                <button onclick="closeSettingsModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Currency Symbol</label>
+                    <div class="grid grid-cols-4 gap-2" id="currency-selector">
+                        <button type="button" data-curr="₹" class="curr-btn py-2.5 rounded-xl font-bold border text-center transition">₹ (INR)</button>
+                        <button type="button" data-curr="$" class="curr-btn py-2.5 rounded-xl font-bold border text-center transition">$ (USD)</button>
+                        <button type="button" data-curr="€" class="curr-btn py-2.5 rounded-xl font-bold border text-center transition">€ (EUR)</button>
+                        <button type="button" data-curr="£" class="curr-btn py-2.5 rounded-xl font-bold border text-center transition">£ (GBP)</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Default Pack Price</label>
+                        <div class="relative">
+                            <span class="settings-curr-symbol absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">₹</span>
+                            <input type="number" id="setting-pack-price" step="0.01" min="0" placeholder="340"
+                                class="w-full pl-8 pr-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500 font-semibold">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Default Pack Size</label>
+                        <input type="number" id="setting-pack-size" min="1" value="20"
+                            class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500 font-semibold">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Default Cost Per Cigarette</label>
+                    <div class="relative">
+                        <span class="settings-curr-symbol absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-semibold">₹</span>
+                        <input type="number" id="setting-unit-price" step="0.01" min="0" placeholder="18.00"
+                            class="w-full pl-8 pr-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500 font-semibold">
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Auto-calculates from Pack Price ÷ Pack Size, or set manually.</p>
+                </div>
+            </div>
+
+            <div class="mt-6 flex justify-end gap-3">
+                <button onclick="closeSettingsModal()" class="px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+                    Cancel
+                </button>
+                <button onclick="saveSettings()" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-lg shadow-amber-500/20 transition">
+                    Save Defaults
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Subscription Plans & Checkout Modal -->
+    <div id="plans-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-4xl w-full p-5 sm:p-7 shadow-2xl my-auto max-h-[92vh] overflow-y-auto">
+            <!-- Modal Header -->
+            <div class="flex items-start justify-between gap-4 mb-5">
+                <div>
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 mb-2">
+                        <i data-lucide="crown" class="w-3.5 h-3.5"></i>
+                        <span>SmokeLog Membership</span>
+                    </div>
+                    <h3 class="text-xl sm:text-2xl font-extrabold tracking-tight">Choose Your Tracking & Quit Plan</h3>
+                    <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">Unlock unlimited logs, daily budget alerts, CSV exports, and quit-savings coaching.</p>
+                </div>
+                <button onclick="closePlansModal()" class="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Billing Cycle Toggle (Monthly vs Yearly 20% off) -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3 p-3 rounded-2xl bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 mb-6">
+                <div class="flex items-center gap-2 text-xs">
+                    <span class="text-slate-500 dark:text-slate-400">Active Plan:</span>
+                    <span id="modal-active-plan-badge" class="px-2.5 py-0.5 rounded-lg font-extrabold bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100">Free Starter</span>
+                    <span id="modal-billing-cycle-label" class="text-slate-400 hidden sm:inline">• Free Forever</span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <div class="inline-flex p-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-sm">
+                        <button type="button" id="billing-monthly-btn" onclick="setBillingCycle('monthly')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition">
+                            Monthly
+                        </button>
+                        <button type="button" id="billing-yearly-btn" onclick="setBillingCycle('yearly')" class="px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 transition flex items-center gap-1.5">
+                            <span>Yearly</span>
+                            <span class="px-1.5 py-0.5 text-[10px] rounded-md bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-extrabold">-20%</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Step 1: 3 Subscription Tier Cards -->
+            <div id="plans-grid-view" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <!-- Tier 1: Free Starter -->
+                <div id="plan-card-free" class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-850/60 p-5 flex flex-col justify-between transition">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Starter</span>
+                            <span id="badge-current-free" class="hidden px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">CURRENT</span>
+                        </div>
+                        <h4 class="text-lg font-extrabold">Free Starter</h4>
+                        <div class="mt-3 mb-4 flex items-baseline gap-1">
+                            <span id="price-free" class="text-3xl font-extrabold">₹0</span>
+                            <span class="text-xs text-slate-500 dark:text-slate-400">/ forever</span>
+                        </div>
+                        <ul class="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 mb-6">
+                            <li class="flex items-start gap-2">
+                                <i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i>
+                                <span>Up to <strong>30 cigarette logs / month</strong></span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i>
+                                <span>Standard Today, Week & All-Time totals</span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <i data-lucide="check" class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5"></i>
+                                <span>7-Day visual activity chart</span>
+                            </li>
+                            <li class="flex items-start gap-2 text-slate-400 dark:text-slate-500">
+                                <i data-lucide="x" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                                <span>CSV data export & daily budget alerts</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <button type="button" id="btn-select-free" onclick="selectPlan('free')" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold border border-slate-300 dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">
+                        Downgrade to Free
+                    </button>
+                </div>
+
+                <!-- Tier 2: Pro Tracker -->
+                <div id="plan-card-pro" class="rounded-2xl border-2 border-amber-500 bg-white dark:bg-slate-900 p-5 flex flex-col justify-between shadow-lg shadow-amber-500/10 relative">
+                    <div class="absolute -top-3 right-4 px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-extrabold uppercase tracking-wider shadow">
+                        Most Popular
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Pro Tracker</span>
+                            <span id="badge-current-pro" class="hidden px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500/20 text-amber-600 dark:text-amber-400">ACTIVE</span>
+                        </div>
+                        <h4 class="text-lg font-extrabold">Pro Tracker</h4>
+                        <div class="mt-3 mb-1 flex items-baseline gap-1">
+                            <span id="price-pro" class="text-3xl font-extrabold">₹149</span>
+                            <span id="period-pro" class="text-xs text-slate-500 dark:text-slate-400">/ month</span>
+                        </div>
+                        <p id="subnote-pro" class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mb-4">Billed monthly • Cancel anytime</p>
+
+                        <ul class="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 mb-6">
+                            <li class="flex items-start gap-2">
+                                <i data-lucide="check-circle-2" class="w-4 h-4 text-amber-500 shrink-0 mt-0.5"></i>
+                                <span><strong>Unlimited</strong> cigarette & cost logs</span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <i data-lucide="check-circle-2" class="w-4 h-4 text-amber-500 shrink-0 mt-0.5"></i>
+                                <span><strong>Daily Spending Limit</strong> & live alert bar</span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <i data-lucide="check-circle-2" class="w-4 h-4 text-amber-500 shrink-0 mt-0.5"></i>
+                                <span>One-click <strong>CSV Export</strong> & custom brand presets</span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <i data-lucide="check-circle-2" class="w-4 h-4 text-amber-500 shrink-0 mt-0.5"></i>
+                                <span>Full 7-day & monthly trend analytics</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <button type="button" id="btn-select-pro" onclick="selectPlan('pro')" class="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20 transition">
+                        Upgrade to Pro
+                    </button>
+                </div>
+
+                <!-- Tier 3: Elite Quit Coach -->
+                <div id="plan-card-elite" class="rounded-2xl border border-purple-500/40 bg-gradient-to-b from-purple-500/5 to-transparent dark:from-purple-500/10 dark:to-slate-900 p-5 flex flex-col justify-between transition">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">Elite Coach</span>
+                            <span id="badge-current-elite" class="hidden px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-purple-500/20 text-purple-600 dark:text-purple-300">ACTIVE</span>
+                        </div>
+                        <h4 class="text-lg font-extrabold">Elite Quit Coach</h4>
+                        <div class="mt-3 mb-1 flex items-baseline gap-1">
+                            <span id="price-elite" class="text-3xl font-extrabold">₹299</span>
+                            <span id="period-elite" class="text-xs text-slate-500 dark:text-slate-400">/ month</span>
+                        </div>
+                        <p id="subnote-elite" class="text-[11px] text-purple-600 dark:text-purple-400 font-semibold mb-4">Everything in Pro + Quit Coaching</p>
+
+                        <ul class="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 mb-6">
+                            <li class="flex items-start gap-2">
+                                <i data-lucide="sparkles" class="w-4 h-4 text-purple-500 shrink-0 mt-0.5"></i>
+                                <span><strong>Quit-Goal & Savings Calculator</strong> vs. baseline</span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <i data-lucide="sparkles" class="w-4 h-4 text-purple-500 shrink-0 mt-0.5"></i>
+                                <span><strong>Smart Habit Insights</strong> & peak trigger alerts</span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <i data-lucide="sparkles" class="w-4 h-4 text-purple-500 shrink-0 mt-0.5"></i>
+                                <span><strong>Cloud Sync Backup</strong> snapshot & restore</span>
+                            </li>
+                            <li class="flex items-start gap-2">
+                                <i data-lucide="sparkles" class="w-4 h-4 text-purple-500 shrink-0 mt-0.5"></i>
+                                <span>Priority 24/7 Quit Coach support</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <button type="button" id="btn-select-elite" onclick="selectPlan('elite')" class="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold bg-purple-600 hover:bg-purple-500 text-white shadow-md shadow-purple-600/20 transition">
+                        Upgrade to Elite
+                    </button>
+                </div>
+            </div>
+
+            <!-- Step 2: Simulated Checkout Drawer / Panel (Hidden until user selects Pro or Elite) -->
+            <div id="plans-checkout-view" class="hidden">
+                <button type="button" onclick="backToPlansGrid()" class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 mb-4 transition">
+                    <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                    <span>Back to all plans</span>
+                </button>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+                    <!-- Order Summary -->
+                    <div class="md:col-span-6 space-y-4">
+                        <div>
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Checkout Summary</span>
+                            <h4 id="checkout-plan-title" class="text-xl font-extrabold mt-0.5">Pro Tracker (Monthly)</h4>
+                            <p id="checkout-plan-desc" class="text-xs text-slate-500 dark:text-slate-400 mt-1">Instant activation with full dashboard unlocks.</p>
+                        </div>
+
+                        <!-- Promo Code Input -->
+                        <div>
+                            <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Promo Code (Try <span class="text-amber-500">SAVE20</span>)</label>
+                            <div class="flex gap-2">
+                                <input type="text" id="checkout-promo-input" placeholder="Enter code e.g. SAVE20"
+                                    class="flex-1 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold uppercase focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                <button type="button" onclick="applyPromoCode()" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-slate-700 text-white text-xs font-bold hover:opacity-90 transition">
+                                    Apply
+                                </button>
+                            </div>
+                            <p id="promo-feedback" class="text-[11px] mt-1 hidden"></p>
+                        </div>
+
+                        <!-- Price Breakdown -->
+                        <div class="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 text-xs">
+                            <div class="flex justify-between text-slate-500 dark:text-slate-400">
+                                <span>Subtotal</span>
+                                <span id="checkout-subtotal" class="font-semibold text-slate-800 dark:text-slate-200">₹149.00</span>
+                            </div>
+                            <div id="checkout-discount-row" class="hidden justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+                                <span>Promo Discount (SAVE20 - 20%)</span>
+                                <span id="checkout-discount">-₹29.80</span>
+                            </div>
+                            <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-between text-sm font-extrabold">
+                                <span>Total Due Today</span>
+                                <span id="checkout-total" class="text-amber-600 dark:text-amber-400">₹149.00</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Simulated Payment Method & Instant Activation -->
+                    <div class="md:col-span-6 flex flex-col justify-between space-y-4">
+                        <div class="space-y-3">
+                            <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Payment Method (Simulated Demo)</span>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="flex items-center gap-2 p-3 rounded-xl border border-amber-500 bg-amber-500/10 cursor-pointer text-xs font-bold">
+                                    <input type="radio" name="pay-method" checked class="accent-amber-500">
+                                    <span>UPI / Card Instant</span>
+                                </label>
+                                <label class="flex items-center gap-2 p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer text-xs font-semibold">
+                                    <input type="radio" name="pay-method" class="accent-amber-500">
+                                    <span>7-Day Free Trial</span>
+                                </label>
+                            </div>
+
+                            <div class="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                                <div class="text-[11px] text-slate-400">Demo Card / UPI ID</div>
+                                <div class="text-xs font-mono font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
+                                    <span>•••• •••• •••• 4242 / smokelog@upi</span>
+                                    <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-500 text-[10px] font-bold">VERIFIED</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="button" onclick="confirmSubscriptionActivation()"
+                            class="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2 transition">
+                            <i data-lucide="zap" class="w-4 h-4"></i>
+                            <span id="checkout-submit-label">Activate Plan Now</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Navigation Header -->
+    <header class="sticky top-0 z-30 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white shadow-lg shadow-amber-500/20">
+                    <i data-lucide="flame" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-lg font-extrabold tracking-tight leading-none">SmokeLog</h1>
+                        <span id="header-plan-tag" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Free</span>
+                    </div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Habit & Expense Tracker</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <!-- Prominent Upgrade / Plans Badge -->
+                <button onclick="openPlansModal()" id="header-plans-btn" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-500/15 to-orange-500/15 hover:from-amber-500/25 hover:to-orange-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition shadow-sm">
+                    <i data-lucide="crown" class="w-3.5 h-3.5 text-amber-500"></i>
+                    <span id="header-plan-btn-text">Free Starter • Upgrade</span>
+                </button>
+
+                <!-- Default Rate Badge -->
+                <button onclick="openSettingsModal()" class="hidden md:flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 transition">
+                    <span class="text-slate-500 dark:text-slate-400">Rate:</span>
+                    <span id="header-rate-display" class="text-amber-600 dark:text-amber-400 font-bold">₹18.00 / cig</span>
+                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-slate-400"></i>
+                </button>
+
+                <!-- Settings Button (Mobile + Desktop) -->
+                <button onclick="openSettingsModal()" title="Configure Pricing & Currency" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 transition">
+                    <i data-lucide="settings" class="w-5 h-5"></i>
+                </button>
+
+                <!-- Theme Toggle -->
+                <button id="theme-toggle" title="Toggle Dark/Light Mode" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 transition">
+                    <i data-lucide="sun" class="w-5 h-5 hidden dark:block text-amber-400"></i>
+                    <i data-lucide="moon" class="w-5 h-5 block dark:hidden text-slate-700"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+        <!-- Tier-Aware Feature Banner: Free Usage Meter OR Pro Daily Budget Alert OR Elite Quit Coach -->
+        <section id="tier-feature-bar" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <!-- Left / Primary Tier Feature Card -->
+            <div id="pro-budget-card" class="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+                <!-- Content dynamically rendered based on Free vs Pro/Elite -->
+            </div>
+
+            <!-- Right / Elite Quit-Goal & Savings Calculator Card -->
+            <div id="elite-coach-card" class="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+                <!-- Content dynamically rendered based on Elite vs Locked preview -->
+            </div>
+        </section>
+
+        <!-- Summary Dashboard Cards (4 Cards) -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <!-- Today -->
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm relative overflow-hidden">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Today</span>
+                    <span class="p-1.5 rounded-lg bg-amber-500/10 text-amber-500">
+                        <i data-lucide="calendar" class="w-4 h-4"></i>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="stat-today-count" class="text-2xl sm:text-3xl font-extrabold tracking-tight">0</span>
+                    <span class="text-xs font-medium text-slate-500 dark:text-slate-400">cigs</span>
+                </div>
+                <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
+                    <span class="text-xs text-slate-500 dark:text-slate-400">Cost</span>
+                    <span id="stat-today-cost" class="text-sm font-bold text-emerald-600 dark:text-emerald-400">₹0.00</span>
+                </div>
+            </div>
+
+            <!-- This Week -->
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">This Week</span>
+                    <span class="p-1.5 rounded-lg bg-blue-500/10 text-blue-500">
+                        <i data-lucide="calendar-days" class="w-4 h-4"></i>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="stat-week-count" class="text-2xl sm:text-3xl font-extrabold tracking-tight">0</span>
+                    <span class="text-xs font-medium text-slate-500 dark:text-slate-400">cigs</span>
+                </div>
+                <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
+                    <span class="text-xs text-slate-500 dark:text-slate-400">Cost</span>
+                    <span id="stat-week-cost" class="text-sm font-bold text-emerald-600 dark:text-emerald-400">₹0.00</span>
+                </div>
+            </div>
+
+            <!-- This Month -->
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-sm">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">This Month</span>
+                    <span class="p-1.5 rounded-lg bg-purple-500/10 text-purple-500">
+                        <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="stat-month-count" class="text-2xl sm:text-3xl font-extrabold tracking-tight">0</span>
+                    <span class="text-xs font-medium text-slate-500 dark:text-slate-400">cigs</span>
+                </div>
+                <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
+                    <span class="text-xs text-slate-500 dark:text-slate-400">Cost</span>
+                    <span id="stat-month-cost" class="text-sm font-bold text-emerald-600 dark:text-emerald-400">₹0.00</span>
+                </div>
+            </div>
+
+            <!-- All-Time Total -->
+            <div class="bg-gradient-to-br from-slate-900 to-slate-800 dark:from-slate-900 dark:to-slate-850 text-white border border-slate-700/80 rounded-2xl p-4 sm:p-5 shadow-md">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-amber-400">All-Time Total</span>
+                    <span class="p-1.5 rounded-lg bg-amber-400/15 text-amber-400">
+                        <i data-lucide="wallet" class="w-4 h-4"></i>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-2">
+                    <span id="stat-all-count" class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">0</span>
+                    <span class="text-xs font-medium text-slate-400">cigs</span>
+                </div>
+                <div class="mt-2 pt-2 border-t border-slate-700/70 flex items-center justify-between">
+                    <span class="text-xs text-slate-400">Total Spent</span>
+                    <span id="stat-all-cost" class="text-sm font-extrabold text-amber-400">₹0.00</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Grid: Quick Log Form + 7-Day Visual Chart -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+            <!-- Quick Log Form (5 cols on lg) -->
+            <div class="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-base font-bold flex items-center gap-2">
+                            <i data-lucide="plus-circle" class="w-5 h-5 text-amber-500"></i>
+                            Quick Log Entry
+                        </h2>
+                        <button type="button" onclick="resetQuickForm()" class="text-xs font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition">
+                            Reset
+                        </button>
+                    </div>
+
+                    <form id="log-form" class="space-y-4">
+                        <!-- Quantity Input with +1, +2, +5 Quick Buttons -->
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+                                Number of Cigarettes
+                            </label>
+                            <div class="flex items-center gap-2">
+                                <div class="relative flex-1">
+                                    <input type="number" id="input-qty" value="1" min="1" step="1" required
+                                        class="w-full px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-lg font-extrabold focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                    <div class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                                        <button type="button" onclick="adjustQty(-1)" class="w-8 h-8 rounded-lg bg-white dark:bg-slate-700 shadow-sm flex items-center justify-center font-bold text-slate-600 dark:text-slate-200 hover:bg-slate-50 active:scale-95 transition">-</button>
+                                        <button type="button" onclick="adjustQty(1)" class="w-8 h-8 rounded-lg bg-white dark:bg-slate-700 shadow-sm flex items-center justify-center font-bold text-slate-600 dark:text-slate-200 hover:bg-slate-50 active:scale-95 transition">+</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <!-- Quick Add Pills -->
+                            <div class="grid grid-cols-4 gap-2 mt-2">
+                                <button type="button" onclick="setOrAddQty(1, true)" class="py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-amber-500/15 hover:text-amber-600 dark:bg-slate-800 dark:hover:bg-amber-500/20 dark:hover:text-amber-400 border border-slate-200 dark:border-slate-700/80 transition active:scale-95">
+                                    +1 Cig
+                                </button>
+                                <button type="button" onclick="setOrAddQty(2, true)" class="py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-amber-500/15 hover:text-amber-600 dark:bg-slate-800 dark:hover:bg-amber-500/20 dark:hover:text-amber-400 border border-slate-200 dark:border-slate-700/80 transition active:scale-95">
+                                    +2 Cigs
+                                </button>
+                                <button type="button" onclick="setOrAddQty(5, true)" class="py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-amber-500/15 hover:text-amber-600 dark:bg-slate-800 dark:hover:bg-amber-500/20 dark:hover:text-amber-400 border border-slate-200 dark:border-slate-700/80 transition active:scale-95">
+                                    +5 Cigs
+                                </button>
+                                <button type="button" onclick="setPackQty()" class="py-2 rounded-xl text-xs font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 hover:bg-amber-500/20 border border-amber-500/30 transition active:scale-95">
+                                    1 Pack
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Pricing Mode Tabs -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                    Cost Calculation
+                                </label>
+                                <div class="flex bg-slate-100 dark:bg-slate-800 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold">
+                                    <button type="button" id="mode-unit-btn" onclick="setCostMode('unit')" class="px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white transition">Per Cig</button>
+                                    <button type="button" id="mode-pack-btn" onclick="setCostMode('pack')" class="px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400 transition">Per Pack</button>
+                                    <button type="button" id="mode-total-btn" onclick="setCostMode('total')" class="px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400 transition">Total</button>
+                                </div>
+                            </div>
+
+                            <!-- Mode 1: Cost Per Cigarette -->
+                            <div id="cost-mode-unit" class="relative">
+                                <span class="curr-symbol absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+                                <input type="number" id="input-unit-cost" step="0.01" min="0"
+                                    class="w-full pl-8 pr-24 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-medium">per cigarette</span>
+                            </div>
+
+                            <!-- Mode 2: Cost Per Pack & Pack Size -->
+                            <div id="cost-mode-pack" class="hidden grid-cols-2 gap-2">
+                                <div class="relative">
+                                    <span class="curr-symbol absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+                                    <input type="number" id="input-pack-cost" step="0.01" min="0" placeholder="Pack Price"
+                                        class="w-full pl-7 pr-2 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                </div>
+                                <div class="relative">
+                                    <input type="number" id="input-pack-size" min="1" value="20" placeholder="Size"
+                                        class="w-full pl-3 pr-14 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                    <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">cigs/pk</span>
+                                </div>
+                            </div>
+
+                            <!-- Mode 3: Direct Total Cost -->
+                            <div id="cost-mode-total" class="hidden relative">
+                                <span class="curr-symbol absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+                                <input type="number" id="input-direct-total" step="0.01" min="0" placeholder="Total entry cost"
+                                    class="w-full pl-8 pr-24 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-medium">total cost</span>
+                            </div>
+
+                            <!-- Live Calculated Total Preview -->
+                            <div class="mt-2 px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-between">
+                                <span class="text-xs font-medium text-emerald-700 dark:text-emerald-300">Calculated Entry Cost:</span>
+                                <span id="live-entry-total" class="text-sm font-extrabold text-emerald-700 dark:text-emerald-400">₹18.00</span>
+                            </div>
+                        </div>
+
+                        <!-- Brand/Note & Date/Time -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <div class="flex items-center justify-between mb-1">
+                                    <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Brand / Note</label>
+                                    <span id="pro-presets-badge" class="text-[10px] font-bold text-amber-500"></span>
+                                </div>
+                                <input type="text" id="input-note" placeholder="e.g., Marlboro, Tea break"
+                                    class="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                <!-- Pro Custom Brand Presets Bar -->
+                                <div id="brand-presets-bar" class="flex flex-wrap gap-1.5 mt-2">
+                                    <!-- Injected via JS -->
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Date & Time</label>
+                                <input type="datetime-local" id="input-datetime" required
+                                    class="w-full px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                            </div>
+                        </div>
+
+                        <!-- Prominent Submit Button -->
+                        <button type="submit"
+                            class="w-full py-3.5 px-5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-extrabold text-sm sm:text-base shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2 transition transform active:scale-[0.99]">
+                            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                            Log Cigarettes
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 7-Day Visual Chart & Insights (7 cols on lg) -->
+            <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+                <div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-6">
+                        <div>
+                            <h2 class="text-base font-bold flex items-center gap-2">
+                                <i data-lucide="trending-up" class="w-5 h-5 text-emerald-500"></i>
+                                Last 7 Days Activity
+                            </h2>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Daily cigarette count & expenditure breakdown</p>
+                        </div>
+                        <div class="flex items-center gap-3 text-xs font-medium">
+                            <span class="flex items-center gap-1.5">
+                                <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Cigarettes
+                            </span>
+                            <span class="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Daily Cost
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Interactive 7-Day Bar Chart Container -->
+                    <div id="chart-container" class="h-56 sm:h-64 flex items-end justify-between gap-2 sm:gap-4 pt-6 pb-2 px-1 border-b border-slate-200 dark:border-slate-800 relative">
+                        <!-- Bars injected dynamically via JS -->
+                    </div>
+                </div>
+
+                <!-- Quick Stats Footer under Chart -->
+                <div class="mt-5 pt-4 grid grid-cols-3 gap-3 text-center">
+                    <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">7-Day Avg / Day</p>
+                        <p id="stat-7day-avg" class="text-sm sm:text-base font-extrabold text-slate-800 dark:text-slate-100 mt-0.5">0.0 cigs</p>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">7-Day Total Cost</p>
+                        <p id="stat-7day-cost" class="text-sm sm:text-base font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">₹0.00</p>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+                        <p class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Avg Cost / Cig</p>
+                        <p id="stat-avg-unit-cost" class="text-sm sm:text-base font-extrabold text-amber-600 dark:text-amber-400 mt-0.5">₹0.00</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- History Log Table / List -->
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+                <div>
+                    <h2 class="text-base font-bold flex items-center gap-2">
+                        <i data-lucide="history" class="w-5 h-5 text-slate-500"></i>
+                        Logged History
+                        <span id="history-badge-count" class="ml-1 px-2 py-0.5 text-xs font-bold rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0</span>
+                    </h2>
+                </div>
+
+                <!-- Search, Filter & Action Buttons -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="relative flex-1 sm:w-56">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="history-search" placeholder="Search note or date..."
+                            class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+
+                    <select id="history-filter" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        <option value="all">All Entries</option>
+                        <option value="today">Today</option>
+                        <option value="week">This Week</option>
+                        <option value="month">This Month</option>
+                    </select>
+
+                    <button id="export-csv-btn" onclick="exportCSV()" class="px-3 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 text-xs font-semibold flex items-center gap-1.5 transition">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        <span>Export CSV</span>
+                        <span id="csv-pro-lock" class="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-600 dark:text-amber-400 text-[9px] font-extrabold">PRO</span>
+                    </button>
+
+                    <button onclick="confirmClearAll()" class="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/20 text-xs font-semibold flex items-center gap-1.5 transition">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        <span>Clear All</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Responsive Table / Card List -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            <th class="py-3 px-3">Date & Time</th>
+                            <th class="py-3 px-3">Quantity</th>
+                            <th class="py-3 px-3">Unit Rate</th>
+                            <th class="py-3 px-3">Total Cost</th>
+                            <th class="py-3 px-3">Brand / Note</th>
+                            <th class="py-3 px-3 text-right">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="history-tbody" class="divide-y divide-slate-100 dark:divide-slate-800/70 text-sm">
+                        <!-- Entries rendered via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Empty State -->
+            <div id="empty-history" class="hidden py-12 text-center">
+                <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="clipboard-list" class="w-6 h-6"></i>
+                </div>
+                <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">No entries found</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Log your first cigarette above or adjust your search filters.</p>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 text-center text-xs text-slate-400 dark:text-slate-500 border-t border-slate-200/60 dark:border-slate-800/60">
+        SmokeLog — Stored locally on your device via browser storage. Stay mindful & healthy.
+    </footer>
+
+    <!-- Application Logic -->
+    <script>
+        // ==========================================
+        // STATE & STORAGE MANAGEMENT
+        // ==========================================
+        const STORAGE_KEYS = {
+            ENTRIES: 'smokelog_entries_v1',
+            SETTINGS: 'smokelog_settings_v1',
+            THEME: 'smokelog_theme_v1',
+            SUBSCRIPTION: 'smokelog_subscription_v1'
+        };
+
+        const PLAN_CATALOG = {
+            free: {
+                id: 'free',
+                name: 'Free Starter',
+                shortName: 'Free',
+                monthlyLimit: 30,
+                prices: {
+                    '₹': { monthly: 0, yearly: 0 },
+                    '$': { monthly: 0, yearly: 0 },
+                    '€': { monthly: 0, yearly: 0 },
+                    '£': { monthly: 0, yearly: 0 }
+                }
+            },
+            pro: {
+                id: 'pro',
+                name: 'Pro Tracker',
+                shortName: 'PRO',
+                monthlyLimit: Infinity,
+                prices: {
+                    '₹': { monthly: 149, yearly: 119 },
+                    '$': { monthly: 2.99, yearly: 2.39 },
+                    '€': { monthly: 2.79, yearly: 2.19 },
+                    '£': { monthly: 2.49, yearly: 1.99 }
+                }
+            },
+            elite: {
+                id: 'elite',
+                name: 'Elite Quit Coach',
+                shortName: 'ELITE',
+                monthlyLimit: Infinity,
+                prices: {
+                    '₹': { monthly: 299, yearly: 239 },
+                    '$': { monthly: 5.99, yearly: 4.79 },
+                    '€': { monthly: 5.49, yearly: 4.39 },
+                    '£': { monthly: 4.99, yearly: 3.99 }
+                }
+            }
+        };
+
+        let settings = {
+            currency: '₹',
+            defaultUnitPrice: 18.00,
+            defaultPackPrice: 360.00,
+            defaultPackSize: 20,
+            dailyBudgetLimit: 150.00,
+            baselineDailyCigs: 10,
+            customPresets: ['Marlboro', 'Classic', 'Tea Break', 'After Lunch']
+        };
+
+        let subscription = {
+            tier: 'free', // 'free' | 'pro' | 'elite'
+            billingCycle: 'monthly', // 'monthly' | 'yearly'
+            activatedAt: null,
+            promoApplied: null,
+            lastCloudBackup: null
+        };
+
+        let entries = [];
+        let costMode = 'unit'; // 'unit' | 'pack' | 'total'
+        let modalBillingCycle = 'monthly';
+        let pendingCheckoutTier = null;
+        let checkoutPromoDiscount = 0;
+
+        // Initialize App on Load
+        document.addEventListener('DOMContentLoaded', () => {
+            loadTheme();
+            loadSettings();
+            loadSubscription();
+            loadEntries();
+            setDefaultDateTime();
+            applySettingsToForm();
+            updateLiveTotalPreview();
+            renderAll();
+            lucide.createIcons();
+            bindEvents();
+        });
+
+        // ==========================================
+        // THEME HANDLING
+        // ==========================================
+        function loadTheme() {
+            const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME);
+            if (savedTheme === 'light') {
+                document.documentElement.classList.remove('dark');
+            } else {
+                document.documentElement.classList.add('dark');
+            }
+        }
+
+        document.getElementById('theme-toggle').addEventListener('click', () => {
+            const html = document.documentElement;
+            html.classList.toggle('dark');
+            const isDark = html.classList.contains('dark');
+            localStorage.setItem(STORAGE_KEYS.THEME, isDark ? 'dark' : 'light');
+        });
+
+        // ==========================================
+        // SETTINGS & CURRENCY CONFIG
+        // ==========================================
+        function loadSettings() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+                if (raw) {
+                    settings = { ...settings, ...JSON.parse(raw) };
+                }
+            } catch (e) {
+                console.error('Error loading settings:', e);
+            }
+            updateCurrencyUI();
+        }
+
+        function updateCurrencyUI() {
+            document.querySelectorAll('.curr-symbol, .settings-curr-symbol').forEach(el => {
+                el.textContent = settings.currency;
+            });
+            document.getElementById('header-rate-display').textContent =
+                `${settings.currency}${Number(settings.defaultUnitPrice).toFixed(2)} / cig`;
+        }
+
+        function openSettingsModal() {
+            const modal = document.getElementById('settings-modal');
+            document.getElementById('setting-pack-price').value = settings.defaultPackPrice;
+            document.getElementById('setting-pack-size').value = settings.defaultPackSize;
+            document.getElementById('setting-unit-price').value = settings.defaultUnitPrice;
+
+            highlightCurrencyButton(settings.currency);
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeSettingsModal() {
+            const modal = document.getElementById('settings-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function highlightCurrencyButton(curr) {
+            document.querySelectorAll('.curr-btn').forEach(btn => {
+                if (btn.dataset.curr === curr) {
+                    btn.className = 'curr-btn py-2.5 rounded-xl font-bold border border-amber-500 bg-amber-500/15 text-amber-600 dark:text-amber-400 text-center transition';
+                } else {
+                    btn.className = 'curr-btn py-2.5 rounded-xl font-bold border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-center transition';
+                }
+            });
+            document.querySelectorAll('.settings-curr-symbol').forEach(el => el.textContent = curr);
+        }
+
+        // Settings modal currency selection & auto-calc
+        let selectedModalCurrency = settings.currency;
+        document.querySelectorAll('.curr-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                selectedModalCurrency = btn.dataset.curr;
+                highlightCurrencyButton(selectedModalCurrency);
+            });
+        });
+
+        document.getElementById('setting-pack-price').addEventListener('input', () => {
+            const pPrice = parseFloat(document.getElementById('setting-pack-price').value) || 0;
+            const pSize = parseInt(document.getElementById('setting-pack-size').value) || 20;
+            if (pSize > 0) {
+                document.getElementById('setting-unit-price').value = (pPrice / pSize).toFixed(2);
+            }
+        });
+
+        document.getElementById('setting-pack-size').addEventListener('input', () => {
+            const pPrice = parseFloat(document.getElementById('setting-pack-price').value) || 0;
+            const pSize = parseInt(document.getElementById('setting-pack-size').value) || 20;
+            if (pSize > 0) {
+                document.getElementById('setting-unit-price').value = (pPrice / pSize).toFixed(2);
+            }
+        });
+
+        function saveSettings() {
+            const packPrice = parseFloat(document.getElementById('setting-pack-price').value) || 0;
+            const packSize = Math.max(1, parseInt(document.getElementById('setting-pack-size').value) || 20);
+            const unitPrice = parseFloat(document.getElementById('setting-unit-price').value) || 0;
+
+            settings = {
+                ...settings,
+                currency: selectedModalCurrency || settings.currency,
+                defaultPackPrice: packPrice,
+                defaultPackSize: packSize,
+                defaultUnitPrice: unitPrice
+            };
+
+            localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+            updateCurrencyUI();
+            applySettingsToForm();
+            updateLiveTotalPreview();
+            renderAll();
+            closeSettingsModal();
+            showToast('Default pricing & currency saved!', 'success');
+        }
+
+        // ==========================================
+        // SUBSCRIPTION & TIER MANAGEMENT
+        // ==========================================
+        function loadSubscription() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEYS.SUBSCRIPTION);
+                if (raw) {
+                    subscription = { ...subscription, ...JSON.parse(raw) };
+                }
+            } catch (e) {
+                console.error('Error loading subscription:', e);
+            }
+            modalBillingCycle = subscription.billingCycle || 'monthly';
+        }
+
+        function saveSubscription() {
+            localStorage.setItem(STORAGE_KEYS.SUBSCRIPTION, JSON.stringify(subscription));
+        }
+
+        function hasProAccess() {
+            return subscription.tier === 'pro' || subscription.tier === 'elite';
+        }
+
+        function hasEliteAccess() {
+            return subscription.tier === 'elite';
+        }
+
+        function formatPlanPrice(amount, curr) {
+            if (amount === 0) return `${curr}0`;
+            return curr === '₹' ? `${curr}${Math.round(amount)}` : `${curr}${Number(amount).toFixed(2)}`;
+        }
+
+        function openPlansModal(preselectTier = null) {
+            modalBillingCycle = subscription.billingCycle || 'monthly';
+            backToPlansGrid();
+            refreshPlansModalUI();
+
+            const modal = document.getElementById('plans-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+
+            if (preselectTier && preselectTier !== subscription.tier) {
+                selectPlan(preselectTier);
+            }
+        }
+
+        function closePlansModal() {
+            const modal = document.getElementById('plans-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function setBillingCycle(cycle) {
+            modalBillingCycle = cycle;
+            refreshPlansModalUI();
+        }
+
+        function refreshPlansModalUI() {
+            const curr = settings.currency || '₹';
+            const mBtn = document.getElementById('billing-monthly-btn');
+            const yBtn = document.getElementById('billing-yearly-btn');
+
+            if (modalBillingCycle === 'monthly') {
+                mBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition';
+                yBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 transition flex items-center gap-1.5';
+            } else {
+                yBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 transition flex items-center gap-1.5';
+                mBtn.className = 'px-3.5 py-1.5 rounded-lg text-xs font-bold text-slate-600 dark:text-slate-300 transition';
+            }
+
+            // Update prices across cards
+            const proPrice = PLAN_CATALOG.pro.prices[curr]?.[modalBillingCycle] ?? PLAN_CATALOG.pro.prices['₹'][modalBillingCycle];
+            const elitePrice = PLAN_CATALOG.elite.prices[curr]?.[modalBillingCycle] ?? PLAN_CATALOG.elite.prices['₹'][modalBillingCycle];
+
+            document.getElementById('price-free').textContent = `${curr}0`;
+            document.getElementById('price-pro').textContent = formatPlanPrice(proPrice, curr);
+            document.getElementById('period-pro').textContent = modalBillingCycle === 'yearly' ? '/ mo (billed yearly)' : '/ month';
+            document.getElementById('subnote-pro').textContent = modalBillingCycle === 'yearly'
+                ? `You save 20% annually (${formatPlanPrice(proPrice * 12, curr)}/yr)`
+                : 'Billed monthly • Cancel anytime';
+
+            document.getElementById('price-elite').textContent = formatPlanPrice(elitePrice, curr);
+            document.getElementById('period-elite').textContent = modalBillingCycle === 'yearly' ? '/ mo (billed yearly)' : '/ month';
+            document.getElementById('subnote-elite').textContent = modalBillingCycle === 'yearly'
+                ? `You save 20% annually (${formatPlanPrice(elitePrice * 12, curr)}/yr)`
+                : 'Everything in Pro + Quit Coaching';
+
+            // Active badge in modal header
+            const activePlanObj = PLAN_CATALOG[subscription.tier];
+            document.getElementById('modal-active-plan-badge').textContent = activePlanObj.name;
+            const cycleLabel = document.getElementById('modal-billing-cycle-label');
+            cycleLabel.textContent = subscription.tier === 'free'
+                ? '• Free Forever (30 logs/mo)'
+                : `• Billed ${subscription.billingCycle}`;
+
+            // Card states & buttons
+            ['free', 'pro', 'elite'].forEach(tierKey => {
+                const isCurrent = subscription.tier === tierKey;
+                const badge = document.getElementById(`badge-current-${tierKey}`);
+                const btn = document.getElementById(`btn-select-${tierKey}`);
+                if (isCurrent) {
+                    badge.classList.remove('hidden');
+                    btn.textContent = 'Current Active Plan';
+                    btn.disabled = true;
+                    btn.className = 'w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-default';
+                } else {
+                    badge.classList.add('hidden');
+                    btn.disabled = false;
+                    if (tierKey === 'free') {
+                        btn.textContent = 'Switch to Free';
+                        btn.className = 'w-full py-2.5 px-4 rounded-xl text-xs font-bold border border-slate-300 dark:border-slate-700 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition';
+                    } else if (tierKey === 'pro') {
+                        btn.textContent = subscription.tier === 'elite' ? 'Switch to Pro' : 'Upgrade to Pro';
+                        btn.className = 'w-full py-2.5 px-4 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-md shadow-amber-500/20 transition';
+                    } else {
+                        btn.textContent = 'Upgrade to Elite';
+                        btn.className = 'w-full py-2.5 px-4 rounded-xl text-xs font-extrabold bg-purple-600 hover:bg-purple-500 text-white shadow-md shadow-purple-600/20 transition';
+                    }
+                }
+            });
+        }
+
+        function selectPlan(tierKey) {
+            if (tierKey === subscription.tier) return;
+
+            if (tierKey === 'free') {
+                showConfirmModal(
+                    'Downgrade to Free Starter?',
+                    'You will keep all your existing logs, but new logs will be capped at 30/month and Pro/Elite tools (CSV export, Daily Budget Alerts, Quit Coach) will be locked.',
+                    () => {
+                        subscription.tier = 'free';
+                        subscription.billingCycle = 'monthly';
+                        subscription.promoApplied = null;
+                        saveSubscription();
+                        refreshPlansModalUI();
+                        renderAll();
+                        closePlansModal();
+                        showToast('Switched to Free Starter plan.', 'info');
+                    }
+                );
+                return;
+            }
+
+            // Open simulated checkout view for Pro or Elite
+            pendingCheckoutTier = tierKey;
+            checkoutPromoDiscount = 0;
+            document.getElementById('checkout-promo-input').value = '';
+            document.getElementById('promo-feedback').classList.add('hidden');
+
+            document.getElementById('plans-grid-view').classList.add('hidden');
+            document.getElementById('plans-checkout-view').classList.remove('hidden');
+            updateCheckoutSummary();
+            lucide.createIcons();
+        }
+
+        function backToPlansGrid() {
+            pendingCheckoutTier = null;
+            document.getElementById('plans-checkout-view').classList.add('hidden');
+            document.getElementById('plans-grid-view').classList.remove('hidden');
+        }
+
+        function updateCheckoutSummary() {
+            if (!pendingCheckoutTier) return;
+            const curr = settings.currency || '₹';
+            const plan = PLAN_CATALOG[pendingCheckoutTier];
+            const unitMonthly = plan.prices[curr]?.[modalBillingCycle] ?? plan.prices['₹'][modalBillingCycle];
+            const subtotal = modalBillingCycle === 'yearly' ? unitMonthly * 12 : unitMonthly;
+            const discountAmt = subtotal * checkoutPromoDiscount;
+            const total = Math.max(0, subtotal - discountAmt);
+
+            document.getElementById('checkout-plan-title').textContent =
+                `${plan.name} (${modalBillingCycle === 'yearly' ? 'Annual Plan' : 'Monthly Plan'})`;
+            document.getElementById('checkout-plan-desc').textContent =
+                modalBillingCycle === 'yearly'
+                    ? `Includes 20% annual billing discount (${formatPlanPrice(unitMonthly, curr)}/mo equivalent).`
+                    : 'Billed monthly. Switch or cancel anytime in 1 click.';
+
+            document.getElementById('checkout-subtotal').textContent = formatMoney(subtotal);
+
+            const discountRow = document.getElementById('checkout-discount-row');
+            if (checkoutPromoDiscount > 0) {
+                discountRow.classList.remove('hidden');
+                discountRow.classList.add('flex');
+                document.getElementById('checkout-discount').textContent = `-${formatMoney(discountAmt)}`;
+            } else {
+                discountRow.classList.add('hidden');
+                discountRow.classList.remove('flex');
+            }
+
+            document.getElementById('checkout-total').textContent = formatMoney(total);
+            document.getElementById('checkout-submit-label').textContent = `Activate ${plan.name} (${formatMoney(total)})`;
+        }
+
+        function applyPromoCode() {
+            const code = document.getElementById('checkout-promo-input').value.trim().toUpperCase();
+            const feedback = document.getElementById('promo-feedback');
+            feedback.classList.remove('hidden');
+
+            if (code === 'SAVE20' || code === 'QUIT20' || code === 'SMOKE20') {
+                checkoutPromoDiscount = 0.20;
+                feedback.className = 'text-[11px] mt-1 font-semibold text-emerald-600 dark:text-emerald-400';
+                feedback.textContent = `Code "${code}" applied! Extra 20% off unlocked.`;
+            } else if (!code) {
+                checkoutPromoDiscount = 0;
+                feedback.className = 'text-[11px] mt-1 text-slate-400';
+                feedback.textContent = 'Enter SAVE20 for an instant 20% discount.';
+            } else {
+                checkoutPromoDiscount = 0;
+                feedback.className = 'text-[11px] mt-1 font-semibold text-rose-500';
+                feedback.textContent = 'Invalid promo code. Try SAVE20.';
+            }
+            updateCheckoutSummary();
+        }
+
+        function confirmSubscriptionActivation() {
+            if (!pendingCheckoutTier) return;
+            const plan = PLAN_CATALOG[pendingCheckoutTier];
+
+            subscription = {
+                tier: pendingCheckoutTier,
+                billingCycle: modalBillingCycle,
+                activatedAt: new Date().toISOString(),
+                promoApplied: checkoutPromoDiscount > 0 ? 'SAVE20' : null,
+                lastCloudBackup: subscription.lastCloudBackup
+            };
+
+            saveSubscription();
+            renderAll();
+            closePlansModal();
+            showToast(`Welcome to ${plan.name}! All premium features unlocked.`, 'success');
+        }
+
+        function updateDailyBudget() {
+            const val = parseFloat(document.getElementById('inline-daily-budget')?.value);
+            if (!isNaN(val) && val >= 0) {
+                settings.dailyBudgetLimit = val;
+                localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+                renderTierFeatureCards();
+                showToast(`Daily budget set to ${formatMoney(val)}`, 'success');
+            }
+        }
+
+        function updateBaselineCigs() {
+            const val = parseInt(document.getElementById('inline-baseline-cigs')?.value);
+            if (!isNaN(val) && val >= 1) {
+                settings.baselineDailyCigs = val;
+                localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
+                renderTierFeatureCards();
+                showToast(`Baseline updated to ${val} cigs/day`, 'success');
+            }
+        }
+
+        function triggerCloudBackup() {
+            subscription.lastCloudBackup = new Date().toISOString();
+            saveSubscription();
+            renderTierFeatureCards();
+            showToast('Encrypted cloud snapshot synced!', 'success');
+        }
+
+        function usePresetNote(label) {
+            if (!hasProAccess()) {
+                openPlansModal('pro');
+                return;
+            }
+            document.getElementById('input-note').value = label;
+            showToast(`Tag "${label}" selected`, 'info');
+        }
+
+        // ==========================================
+        // QUICK LOG FORM LOGIC
+        // ==========================================
+        function setDefaultDateTime() {
+            const now = new Date();
+            now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+            document.getElementById('input-datetime').value = now.toISOString().slice(0, 16);
+        }
+
+        function applySettingsToForm() {
+            document.getElementById('input-unit-cost').value = Number(settings.defaultUnitPrice).toFixed(2);
+            document.getElementById('input-pack-cost').value = Number(settings.defaultPackPrice).toFixed(2);
+            document.getElementById('input-pack-size').value = settings.defaultPackSize;
+        }
+
+        function adjustQty(delta) {
+            const input = document.getElementById('input-qty');
+            const current = parseInt(input.value) || 0;
+            input.value = Math.max(1, current + delta);
+            updateLiveTotalPreview();
+        }
+
+        function setOrAddQty(amount, isAdd = true) {
+            const input = document.getElementById('input-qty');
+            const current = parseInt(input.value) || 0;
+            // If user clicks +1 when default is 1, let's increment cleanly
+            input.value = isAdd ? current + amount : amount;
+            updateLiveTotalPreview();
+        }
+
+        function setPackQty() {
+            const packSize = parseInt(document.getElementById('input-pack-size').value) || settings.defaultPackSize || 20;
+            document.getElementById('input-qty').value = packSize;
+            updateLiveTotalPreview();
+        }
+
+        function setCostMode(mode) {
+            costMode = mode;
+            const modes = ['unit', 'pack', 'total'];
+            modes.forEach(m => {
+                const btn = document.getElementById(`mode-${m}-btn`);
+                const panel = document.getElementById(`cost-mode-${m}`);
+                if (m === mode) {
+                    btn.className = 'px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white transition';
+                    panel.classList.remove('hidden');
+                    if (m === 'pack') panel.classList.add('grid');
+                } else {
+                    btn.className = 'px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400 transition';
+                    panel.classList.add('hidden');
+                    panel.classList.remove('grid');
+                }
+            });
+
+            if (mode === 'total') {
+                const qty = parseInt(document.getElementById('input-qty').value) || 1;
+                document.getElementById('input-direct-total').value = (qty * settings.defaultUnitPrice).toFixed(2);
+            }
+            updateLiveTotalPreview();
+        }
+
+        function calculateCurrentEntryCost() {
+            const qty = Math.max(1, parseInt(document.getElementById('input-qty').value) || 1);
+            let unitCost = 0;
+            let totalCost = 0;
+
+            if (costMode === 'unit') {
+                unitCost = Math.max(0, parseFloat(document.getElementById('input-unit-cost').value) || 0);
+                totalCost = qty * unitCost;
+            } else if (costMode === 'pack') {
+                const packCost = Math.max(0, parseFloat(document.getElementById('input-pack-cost').value) || 0);
+                const packSize = Math.max(1, parseInt(document.getElementById('input-pack-size').value) || 20);
+                unitCost = packCost / packSize;
+                totalCost = qty * unitCost;
+            } else if (costMode === 'total') {
+                totalCost = Math.max(0, parseFloat(document.getElementById('input-direct-total').value) || 0);
+                unitCost = totalCost / qty;
+            }
+
+            return { qty, unitCost, totalCost };
+        }
+
+        function updateLiveTotalPreview() {
+            const { totalCost } = calculateCurrentEntryCost();
+            document.getElementById('live-entry-total').textContent = formatMoney(totalCost);
+        }
+
+        function resetQuickForm() {
+            document.getElementById('input-qty').value = 1;
+            document.getElementById('input-note').value = '';
+            setDefaultDateTime();
+            applySettingsToForm();
+            setCostMode('unit');
+            updateLiveTotalPreview();
+        }
+
+        // ==========================================
+        // DATA PERSISTENCE & CRUD
+        // ==========================================
+        function loadEntries() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEYS.ENTRIES);
+                entries = raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                console.error('Failed to parse entries:', e);
+                entries = [];
+            }
+        }
+
+        function saveEntries() {
+            localStorage.setItem(STORAGE_KEYS.ENTRIES, JSON.stringify(entries));
+        }
+
+        function bindEvents() {
+            // Live recalculation listeners
+            ['input-qty', 'input-unit-cost', 'input-pack-cost', 'input-pack-size', 'input-direct-total'].forEach(id => {
+                document.getElementById(id).addEventListener('input', updateLiveTotalPreview);
+            });
+
+            // Log submission
+            document.getElementById('log-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+
+                // Enforce Free tier 30 logs/month cap
+                if (!hasProAccess()) {
+                    const monthlyLogsCount = getCurrentMonthEntryCount();
+                    if (monthlyLogsCount >= PLAN_CATALOG.free.monthlyLimit) {
+                        showToast('Free Starter limit (30 logs/month) reached! Upgrade to Pro for unlimited logs.', 'info');
+                        openPlansModal('pro');
+                        return;
+                    }
+                }
+
+                const { qty, unitCost, totalCost } = calculateCurrentEntryCost();
+                const note = document.getElementById('input-note').value.trim();
+                const dtVal = document.getElementById('input-datetime').value;
+                const timestamp = dtVal ? new Date(dtVal).toISOString() : new Date().toISOString();
+
+                const newEntry = {
+                    id: Date.now().toString(36) + Math.random().toString(36).substring(2, 6),
+                    qty,
+                    unitCost: Number(unitCost.toFixed(4)),
+                    totalCost: Number(totalCost.toFixed(2)),
+                    note,
+                    timestamp
+                };
+
+                entries.unshift(newEntry);
+                // Keep sorted newest first
+                entries.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+                saveEntries();
+                renderAll();
+
+                // Reset note & quantity back to 1 for effortless next log
+                document.getElementById('input-qty').value = 1;
+                document.getElementById('input-note').value = '';
+                setDefaultDateTime();
+                updateLiveTotalPreview();
+
+                showToast(`Logged ${qty} cigarette${qty > 1 ? 's' : ''} (${formatMoney(totalCost)})`, 'success');
+            });
+
+            // Search & Filter listeners
+            document.getElementById('history-search').addEventListener('input', renderHistory);
+            document.getElementById('history-filter').addEventListener('change', renderHistory);
+        }
+
+        function deleteEntry(id) {
+            showConfirmModal(
+                'Delete Entry',
+                'Remove this cigarette log from your history? Totals will automatically recalculate.',
+                () => {
+                    entries = entries.filter(item => item.id !== id);
+                    saveEntries();
+                    renderAll();
+                    showToast('Entry deleted', 'info');
+                }
+            );
+        }
+
+        function confirmClearAll() {
+            if (entries.length === 0) {
+                showToast('History is already empty.', 'info');
+                return;
+            }
+            showConfirmModal(
+                'Clear All Data',
+                'This will permanently delete all your logged cigarette records. Consider exporting a CSV backup first.',
+                () => {
+                    entries = [];
+                    saveEntries();
+                    renderAll();
+                    showToast('All records cleared', 'info');
+                }
+            );
+        }
+
+        // ==========================================
+        // DATE HELPERS & ANALYTICS
+        // ==========================================
+        function formatMoney(val) {
+            return `${settings.currency}${Number(val || 0).toLocaleString(undefined, {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            })}`;
+        }
+
+        function isSameDay(d1, d2) {
+            return d1.getFullYear() === d2.getFullYear() &&
+                   d1.getMonth() === d2.getMonth() &&
+                   d1.getDate() === d2.getDate();
+        }
+
+        function getStartOfWeek(date) {
+            const d = new Date(date);
+            const day = d.getDay(); // 0 (Sun) to 6 (Sat)
+            const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Monday as start of week
+            d.setDate(diff);
+            d.setHours(0, 0, 0, 0);
+            return d;
+        }
+
+        function renderAll() {
+            renderHeaderPlanStatus();
+            renderTierFeatureCards();
+            renderBrandPresets();
+            renderSummaryCards();
+            render7DayChart();
+            renderHistory();
+            lucide.createIcons();
+        }
+
+        function getCurrentMonthEntryCount() {
+            const now = new Date();
+            return entries.filter(e => {
+                const d = new Date(e.timestamp);
+                return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+            }).length;
+        }
+
+        function renderHeaderPlanStatus() {
+            const tag = document.getElementById('header-plan-tag');
+            const btn = document.getElementById('header-plans-btn');
+            const btnText = document.getElementById('header-plan-btn-text');
+            const csvLock = document.getElementById('csv-pro-lock');
+
+            if (subscription.tier === 'elite') {
+                tag.textContent = 'ELITE';
+                tag.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-purple-500/20 text-purple-600 dark:text-purple-300';
+                btn.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold bg-purple-500/15 hover:bg-purple-500/25 text-purple-700 dark:text-purple-300 border border-purple-500/30 transition shadow-sm';
+                btnText.textContent = 'Elite Quit Coach';
+                csvLock.classList.add('hidden');
+            } else if (subscription.tier === 'pro') {
+                tag.textContent = 'PRO';
+                tag.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-600 dark:text-amber-400';
+                btn.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition shadow-sm';
+                btnText.textContent = 'Pro Tracker • Go Elite';
+                csvLock.classList.add('hidden');
+            } else {
+                tag.textContent = 'FREE';
+                tag.className = 'px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+                btn.className = 'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-500/15 to-orange-500/15 hover:from-amber-500/25 hover:to-orange-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition shadow-sm';
+                btnText.textContent = 'Free Starter • Upgrade';
+                csvLock.classList.remove('hidden');
+            }
+        }
+
+        function renderTierFeatureCards() {
+            const proCard = document.getElementById('pro-budget-card');
+            const eliteCard = document.getElementById('elite-coach-card');
+            const now = new Date();
+
+            // Calculate today's spend & month's cigs
+            let todaySpend = 0;
+            let todayCigs = 0;
+            entries.forEach(e => {
+                const d = new Date(e.timestamp);
+                if (isSameDay(d, now)) {
+                    todaySpend += Number(e.totalCost) || 0;
+                    todayCigs += Number(e.qty) || 0;
+                }
+            });
+
+            // 1. Left Card: Free Quota Meter vs Pro Daily Spending Limit Alert
+            if (hasProAccess()) {
+                const budget = Math.max(1, Number(settings.dailyBudgetLimit) || 150);
+                const pct = Math.min(100, Math.round((todaySpend / budget) * 100));
+                const isOver = todaySpend > budget;
+                const isNear = !isOver && pct >= 80;
+
+                const barColor = isOver ? 'bg-rose-500' : (isNear ? 'bg-amber-500' : 'bg-emerald-500');
+                const statusBadge = isOver
+                    ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-500/15 text-rose-500">OVER DAILY BUDGET</span>`
+                    : (isNear
+                        ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500/15 text-amber-500">NEAR LIMIT (${pct}%)</span>`
+                        : `<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500/15 text-emerald-500">ON TRACK (${pct}%)</span>`);
+
+                proCard.innerHTML = `
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <div class="flex items-center gap-2">
+                                <span class="p-1.5 rounded-lg bg-amber-500/15 text-amber-500">
+                                    <i data-lucide="shield-alert" class="w-4 h-4"></i>
+                                </span>
+                                <span class="text-xs font-extrabold uppercase tracking-wider">Daily Spending Alert</span>
+                                <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-500/20 text-amber-600 dark:text-amber-400">PRO</span>
+                            </div>
+                            ${statusBadge}
+                        </div>
+                        <div class="flex items-baseline justify-between mt-2">
+                            <div class="text-sm font-bold">
+                                Spent Today: <span class="${isOver ? 'text-rose-500' : 'text-emerald-600 dark:text-emerald-400'} font-extrabold">${formatMoney(todaySpend)}</span>
+                                <span class="text-xs text-slate-400 font-normal">/ ${formatMoney(budget)} limit</span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <input type="number" id="inline-daily-budget" value="${budget}" min="1" step="10"
+                                    class="w-20 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-right focus:outline-none focus:ring-1 focus:ring-amber-500">
+                                <button type="button" onclick="updateDailyBudget()" class="px-2 py-1 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-[11px] font-bold transition">Set</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <div class="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div class="h-full ${barColor} transition-all duration-500" style="width: ${pct}%"></div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                const used = getCurrentMonthEntryCount();
+                const max = PLAN_CATALOG.free.monthlyLimit;
+                const pct = Math.min(100, Math.round((used / max) * 100));
+
+                proCard.innerHTML = `
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <div class="flex items-center gap-2">
+                                <span class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500">
+                                    <i data-lucide="gauge" class="w-4 h-4"></i>
+                                </span>
+                                <span class="text-xs font-extrabold uppercase tracking-wider">Free Plan Monthly Quota</span>
+                            </div>
+                            <button type="button" onclick="openPlansModal('pro')" class="text-[11px] font-extrabold text-amber-600 dark:text-amber-400 hover:underline">
+                                Unlock Unlimited →
+                            </button>
+                        </div>
+                        <div class="flex items-center justify-between text-xs mt-1">
+                            <span class="text-slate-600 dark:text-slate-300 font-semibold">${used} of ${max} logs used this month</span>
+                            <span class="text-slate-400">Daily Budget Alerts: <strong class="text-amber-500">Pro</strong></span>
+                        </div>
+                    </div>
+                    <div class="mt-3">
+                        <div class="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div class="h-full ${used >= max ? 'bg-rose-500' : 'bg-amber-500'} transition-all duration-500" style="width: ${pct}%"></div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            // 2. Right Card: Elite Quit-Goal & Savings Calculator
+            if (hasEliteAccess()) {
+                const baseline = Math.max(1, Number(settings.baselineDailyCigs) || 10);
+                const cigsReducedToday = Math.max(0, baseline - todayCigs);
+                const moneySavedToday = cigsReducedToday * (Number(settings.defaultUnitPrice) || 18);
+                const projectedYearlySavings = moneySavedToday * 365;
+                const backupText = subscription.lastCloudBackup
+                    ? `Synced ${new Date(subscription.lastCloudBackup).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                    : 'Ready to sync';
+
+                eliteCard.innerHTML = `
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <div class="flex items-center gap-2">
+                                <span class="p-1.5 rounded-lg bg-purple-500/15 text-purple-500">
+                                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                                </span>
+                                <span class="text-xs font-extrabold uppercase tracking-wider">Elite Quit & Savings Coach</span>
+                                <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-purple-500/20 text-purple-600 dark:text-purple-300">ELITE</span>
+                            </div>
+                            <button type="button" onclick="triggerCloudBackup()" class="inline-flex items-center gap-1 text-[11px] font-bold text-purple-600 dark:text-purple-400 hover:underline">
+                                <i data-lucide="cloud-check" class="w-3.5 h-3.5"></i>
+                                <span>${backupText}</span>
+                            </button>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 mt-2">
+                            <div class="text-xs">
+                                <span class="text-slate-500 dark:text-slate-400">Saved Today vs Baseline:</span>
+                                <span class="ml-1 font-extrabold text-emerald-600 dark:text-emerald-400 text-sm">${formatMoney(moneySavedToday)}</span>
+                                <span class="text-[11px] text-slate-400">(${cigsReducedToday} cigs avoided)</span>
+                            </div>
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-[11px] text-slate-400">Baseline/day:</span>
+                                <input type="number" id="inline-baseline-cigs" value="${baseline}" min="1" max="100"
+                                    class="w-14 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-center">
+                                <button type="button" onclick="updateBaselineCigs()" class="px-2 py-1 rounded-lg bg-purple-600 text-white text-[11px] font-bold hover:bg-purple-500 transition">Save</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px]">
+                        <span class="text-slate-500 dark:text-slate-400">Projected Annual Quit Savings at today's pace:</span>
+                        <span class="font-extrabold text-purple-600 dark:text-purple-400">${formatMoney(projectedYearlySavings)} / yr</span>
+                    </div>
+                `;
+            } else {
+                eliteCard.innerHTML = `
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <div class="flex items-center gap-2 mb-1.5">
+                                <span class="p-1.5 rounded-lg bg-purple-500/10 text-purple-500">
+                                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                                </span>
+                                <span class="text-xs font-extrabold uppercase tracking-wider">Quit-Goal & Savings Calculator</span>
+                                <span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-purple-500/15 text-purple-600 dark:text-purple-300">ELITE</span>
+                            </div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                                Track cigarettes avoided vs. your daily baseline, calculate yearly health savings, and enable cloud backup snapshots.
+                            </p>
+                        </div>
+                        <button type="button" onclick="openPlansModal('elite')" class="shrink-0 px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold shadow-sm transition">
+                            Try Elite
+                        </button>
+                    </div>
+                `;
+            }
+        }
+
+        function renderBrandPresets() {
+            const container = document.getElementById('brand-presets-bar');
+            const badge = document.getElementById('pro-presets-badge');
+            const isPro = hasProAccess();
+            badge.textContent = isPro ? 'PRO PRESETS' : 'PRO';
+
+            container.innerHTML = (settings.customPresets || []).map(tag => `
+                <button type="button" onclick="usePresetNote('${escapeHTML(tag)}')"
+                    class="px-2 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                        isPro
+                            ? 'bg-slate-100 hover:bg-amber-500/15 hover:text-amber-600 dark:bg-slate-800 dark:hover:text-amber-400 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                            : 'bg-slate-100/60 dark:bg-slate-800/40 border-slate-200/60 dark:border-slate-800 text-slate-400'
+                    }">
+                    ${isPro ? '' : '🔒 '}${escapeHTML(tag)}
+                </button>
+            `).join('');
+        }
+
+        function renderSummaryCards() {
+            const now = new Date();
+            const startOfWeek = getStartOfWeek(now);
+            const currentMonth = now.getMonth();
+            const currentYear = now.getFullYear();
+
+            let todayCount = 0, todayCost = 0;
+            let weekCount = 0, weekCost = 0;
+            let monthCount = 0, monthCost = 0;
+            let allCount = 0, allCost = 0;
+
+            entries.forEach(entry => {
+                const d = new Date(entry.timestamp);
+                const qty = Number(entry.qty) || 0;
+                const cost = Number(entry.totalCost) || 0;
+
+                allCount += qty;
+                allCost += cost;
+
+                if (isSameDay(d, now)) {
+                    todayCount += qty;
+                    todayCost += cost;
+                }
+                if (d >= startOfWeek) {
+                    weekCount += qty;
+                    weekCost += cost;
+                }
+                if (d.getMonth() === currentMonth && d.getFullYear() === currentYear) {
+                    monthCount += qty;
+                    monthCost += cost;
+                }
+            });
+
+            document.getElementById('stat-today-count').textContent = todayCount;
+            document.getElementById('stat-today-cost').textContent = formatMoney(todayCost);
+
+            document.getElementById('stat-week-count').textContent = weekCount;
+            document.getElementById('stat-week-cost').textContent = formatMoney(weekCost);
+
+            document.getElementById('stat-month-count').textContent = monthCount;
+            document.getElementById('stat-month-cost').textContent = formatMoney(monthCost);
+
+            document.getElementById('stat-all-count').textContent = allCount;
+            document.getElementById('stat-all-cost').textContent = formatMoney(allCost);
+
+            // Avg unit cost all-time
+            const avgUnit = allCount > 0 ? (allCost / allCount) : settings.defaultUnitPrice;
+            document.getElementById('stat-avg-unit-cost').textContent = formatMoney(avgUnit);
+        }
+
+        // ==========================================
+        // 7-DAY BAR CHART RENDERER
+        // ==========================================
+        function render7DayChart() {
+            const container = document.getElementById('chart-container');
+            container.innerHTML = '';
+
+            const days = [];
+            const now = new Date();
+
+            for (let i = 6; i >= 0; i--) {
+                const d = new Date(now);
+                d.setDate(now.getDate() - i);
+                days.push({
+                    date: d,
+                    label: i === 0 ? 'Today' : d.toLocaleDateString(undefined, { weekday: 'short' }),
+                    dateStr: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+                    count: 0,
+                    cost: 0
+                });
+            }
+
+            let sevenDayTotalCigs = 0;
+            let sevenDayTotalCost = 0;
+
+            entries.forEach(entry => {
+                const ed = new Date(entry.timestamp);
+                const match = days.find(dayObj => isSameDay(dayObj.date, ed));
+                if (match) {
+                    match.count += Number(entry.qty) || 0;
+                    match.cost += Number(entry.totalCost) || 0;
+                }
+            });
+
+            days.forEach(d => {
+                sevenDayTotalCigs += d.count;
+                sevenDayTotalCost += d.cost;
+            });
+
+            document.getElementById('stat-7day-avg').textContent = `${(sevenDayTotalCigs / 7).toFixed(1)} cigs`;
+            document.getElementById('stat-7day-cost').textContent = formatMoney(sevenDayTotalCost);
+
+            const maxCount = Math.max(...days.map(d => d.count), 5); // Minimum scale of 5 for nice proportions
+
+            days.forEach(day => {
+                const heightPct = day.count > 0 ? Math.max(8, Math.round((day.count / maxCount) * 100)) : 2;
+                const isToday = day.label === 'Today';
+
+                const col = document.createElement('div');
+                col.className = 'flex-1 flex flex-col items-center h-full justify-end group relative';
+
+                col.innerHTML = `
+                    <!-- Floating Tooltip on Hover / Tap -->
+                    <div class="opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none absolute -top-9 z-10 bg-slate-900 dark:bg-slate-700 text-white text-[10px] font-bold px-2 py-1 rounded-lg shadow-lg whitespace-nowrap">
+                        ${day.count} cigs • ${formatMoney(day.cost)}
+                    </div>
+
+                    <!-- Count Label Above Bar -->
+                    <span class="text-xs font-extrabold mb-1 ${day.count > 0 ? 'text-slate-800 dark:text-slate-100' : 'text-slate-400 dark:text-slate-600'}">
+                        ${day.count}
+                    </span>
+
+                    <!-- Bar -->
+                    <div class="w-full max-w-[38px] rounded-t-xl transition-all duration-500 ${
+                        day.count > 0
+                            ? (isToday
+                                ? 'bg-gradient-to-t from-amber-500 to-orange-400 shadow-md shadow-amber-500/20'
+                                : 'bg-amber-500/75 dark:bg-amber-500/65 group-hover:bg-amber-500')
+                            : 'bg-slate-200 dark:bg-slate-800'
+                    }" style="height: ${heightPct}%;"></div>
+
+                    <!-- Day & Cost Footer -->
+                    <div class="mt-2 text-center">
+                        <div class="text-[11px] font-bold ${isToday ? 'text-amber-600 dark:text-amber-400' : 'text-slate-600 dark:text-slate-400'}">
+                            ${day.label}
+                        </div>
+                        <div class="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 truncate max-w-[54px]">
+                            ${day.cost > 0 ? settings.currency + Math.round(day.cost) : '-'}
+                        </div>
+                    </div>
+                `;
+                container.appendChild(col);
+            });
+        }
+
+        // ==========================================
+        // HISTORY TABLE RENDERER
+        // ==========================================
+        function renderHistory() {
+            const tbody = document.getElementById('history-tbody');
+            const emptyState = document.getElementById('empty-history');
+            const searchQuery = document.getElementById('history-search').value.toLowerCase().trim();
+            const filterMode = document.getElementById('history-filter').value;
+
+            const now = new Date();
+            const startOfWeek = getStartOfWeek(now);
+
+            const filtered = entries.filter(entry => {
+                const d = new Date(entry.timestamp);
+                if (filterMode === 'today' && !isSameDay(d, now)) return false;
+                if (filterMode === 'week' && d < startOfWeek) return false;
+                if (filterMode === 'month' && (d.getMonth() !== now.getMonth() || d.getFullYear() !== now.getFullYear())) return false;
+
+                if (searchQuery) {
+                    const formattedDate = d.toLocaleString().toLowerCase();
+                    const note = (entry.note || '').toLowerCase();
+                    if (!formattedDate.includes(searchQuery) && !note.includes(searchQuery)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+
+            document.getElementById('history-badge-count').textContent = filtered.length;
+            tbody.innerHTML = '';
+
+            if (filtered.length === 0) {
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            filtered.forEach(entry => {
+                const d = new Date(entry.timestamp);
+                const datePart = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+                const timePart = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition';
+                tr.innerHTML = `
+                    <td class="py-3.5 px-3 whitespace-nowrap">
+                        <div class="font-semibold text-slate-800 dark:text-slate-200 text-xs sm:text-sm">${datePart}</div>
+                        <div class="text-[11px] text-slate-400">${timePart}</div>
+                    </td>
+                    <td class="py-3.5 px-3 whitespace-nowrap">
+                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-extrabold bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                            ${entry.qty} ${entry.qty === 1 ? 'cig' : 'cigs'}
+                        </span>
+                    </td>
+                    <td class="py-3.5 px-3 whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
+                        ${formatMoney(entry.unitCost)}
+                    </td>
+                    <td class="py-3.5 px-3 whitespace-nowrap font-bold text-emerald-600 dark:text-emerald-400">
+                        ${formatMoney(entry.totalCost)}
+                    </td>
+                    <td class="py-3.5 px-3 max-w-[180px] truncate text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+                        ${entry.note ? escapeHTML(entry.note) : '<span class="text-slate-400 italic">—</span>'}
+                    </td>
+                    <td class="py-3.5 px-3 text-right whitespace-nowrap">
+                        <button onclick="deleteEntry('${entry.id}')" title="Delete entry"
+                            class="p-2 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            lucide.createIcons();
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>"']/g, tag => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            }[tag]));
+        }
+
+        // ==========================================
+        // CSV EXPORT
+        // ==========================================
+        function exportCSV() {
+            if (!hasProAccess()) {
+                showToast('CSV Export is a Pro & Elite feature. Upgrade to unlock instant exports!', 'info');
+                openPlansModal('pro');
+                return;
+            }
+
+            if (entries.length === 0) {
+                showToast('No records available to export.', 'info');
+                return;
+            }
+
+            const headers = ['Date', 'Time', 'Cigarettes', 'Unit Cost', 'Total Cost', 'Currency', 'Note'];
+            const rows = entries.map(e => {
+                const d = new Date(e.timestamp);
+                const dateStr = d.toLocaleDateString();
+                const timeStr = d.toLocaleTimeString();
+                const safeNote = `"${(e.note || '').replace(/"/g, '""')}"`;
+                return [dateStr, timeStr, e.qty, e.unitCost.toFixed(2), e.totalCost.toFixed(2), settings.currency, safeNote].join(',');
+            });
+
+            const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows].join('\n');
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement('a');
+            link.setAttribute('href', encodedUri);
+            link.setAttribute('download', `smokelog_export_${new Date().toISOString().slice(0, 10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            showToast('CSV exported successfully!', 'success');
+        }
+
+        // ==========================================
+        // CUSTOM MODALS & TOASTS (NO ALERT/CONFIRM)
+        // ==========================================
+        function showConfirmModal(title, message, onConfirm) {
+            const modal = document.getElementById('confirm-modal');
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+
+            const cancelBtn = document.getElementById('modal-cancel-btn');
+            const confirmBtn = document.getElementById('modal-confirm-btn');
+
+            const close = () => {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            };
+
+            cancelBtn.onclick = close;
+            confirmBtn.onclick = () => {
+                close();
+                onConfirm();
+            };
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            const colors = type === 'success'
+                ? 'bg-slate-900 dark:bg-emerald-950 border-emerald-500/40 text-emerald-400'
+                : 'bg-slate-900 dark:bg-slate-800 border-slate-700 text-slate-200';
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-semibold transform transition-all duration-300 translate-y-2 opacity-0 ${colors}`;
+            toast.innerHTML = `
+                <i data-lucide="${type === 'success' ? 'check-circle' : 'info'}" class="w-4 h-4 shrink-0"></i>
+                <span>${message}</span>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
